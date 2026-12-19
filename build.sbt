@@ -29,6 +29,6 @@ scalacOptions += "-deprecation"
 
 libraryDependencies ++= Seq(
   "org.scala-lang.modules" %% "scala-xml"        % "2.5.0",
-  "org.scalameta"          %% "munit"            % "1.3.6" % Test,
+  "org.scalameta"          %% "munit"            % "1.3.7" % Test,
   "org.scalameta"          %% "munit-scalacheck" % "1.3.1" % Test
 )
