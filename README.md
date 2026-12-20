@@ -13,6 +13,8 @@ This library can convert ISBN-10s to ISBN-13s and vice versa if possible. It can
 the ISBN, following the [ISBN Ranges](https://www.isbn-international.org/range_file_generation). It can also split the
 ISBN into its parts ('prefix element', 'registration group element', 'registrant element', 'publication element' and
 'check digit'.)
+If the ranges do not allow hyphenating an ISBN, the hyphenated ISBN-13 and ISBN-10 are returned without hyphens and only
+the prefix element and check digit are filled in; the other elements are empty.
 
 Only valid SBN, ISBN-10 and ISBN-13 strings, with leniency towards spaces and hyphens, can be lifted into an ISBN
 `case class`.

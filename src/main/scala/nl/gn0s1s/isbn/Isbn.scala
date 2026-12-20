@@ -4,8 +4,18 @@ import scala.annotation.nowarn
 
 @nowarn
 final case class Isbn private (value: String) {
-  lazy val Array(prefixElement, registrationGroupElement, registrantElement, publicationElement, checkDigit) =
-    toHyphenatedIsbn13.split('-')
+  // When the ranges do not allow hyphenating this ISBN, only the prefix and the check digit are known.
+  private lazy val elements: Array[String] = {
+    val hyphenated = toHyphenatedIsbn13.split('-')
+
+    if (hyphenated.length == 5) hyphenated else Array(value.take(3), "", "", "", value.last.toString)
+  }
+
+  lazy val prefixElement: String            = elements(0)
+  lazy val registrationGroupElement: String = elements(1)
+  lazy val registrantElement: String        = elements(2)
+  lazy val publicationElement: String       = elements(3)
+  lazy val checkDigit: String               = elements(4)
 
   def toIsbn10: Option[String] =
     if (value.startsWith("978"))
@@ -19,7 +29,11 @@ final case class Isbn private (value: String) {
 
   def toHyphenatedIsbn10: Option[String] =
     if (value.startsWith("978")) {
-      Some(toHyphenatedIsbn13.drop(4).init ++ Isbn.isbn13toIsbn10(value).last.toString)
+      val isbn10       = Isbn.isbn13toIsbn10(value)
+      val hyphenated13 = toHyphenatedIsbn13
+
+      // an isbn-13 that could not be hyphenated is returned as is, and so is the isbn-10
+      if (hyphenated13.contains('-')) Some(hyphenated13.drop(4).init ++ isbn10.last.toString) else Some(isbn10)
     } else
       None
 
@@ -30,9 +44,7 @@ final case class Isbn private (value: String) {
       uccRule          <- ucc \ "Rules" \ "Rule"
       uccRange         <- uccRule \ "Range"
       Array(start, end) = uccRange.text.split('-') if start.toInt to end.toInt contains
-        value
-          .substring(uccPrefix.text.length, uccPrefix.text.length + start.length)
-          .toInt
+        Isbn.rangeKey(value, uccPrefix.text.length, start.length)
       uccLength        <- uccRule \ "Length" if uccLength.text.toInt > 0
       group            <- Isbn.rangeMessage \ "RegistrationGroups" \ "Group"
       prefix           <-
@@ -44,9 +56,7 @@ final case class Isbn private (value: String) {
       rule             <- group \ "Rules" \ "Rule"
       range            <- rule \ "Range"
       Array(start, end) = range.text.split('-') if start.toInt to end.toInt contains
-        value
-          .substring(prefix.text.filterNot(_ == '-').length, prefix.text.filterNot(_ == '-').length + start.length)
-          .toInt
+        Isbn.rangeKey(value, prefix.text.filterNot(_ == '-').length, start.length)
       length           <- rule \ "Length" if length.text.toInt > 0
     } yield s"${prefix.text}-${value.substring(prefix.text.filterNot(_ == '-').length, prefix.text.filterNot(_ == '-').length + length.text.toInt)}-${value
         .substring(prefix.text.filterNot(_ == '-').length + length.text.toInt, value.length - 1)}-${value.last}"
@@ -69,6 +79,13 @@ object Isbn {
       None
   }
 
+  // The digits following a prefix, as compared to the bounds of a range. The check digit is not part of
+  // it, and a short remainder (e.g. after a 5 digit registration group) is padded with zeros.
+  private def rangeKey(value: String, from: Int, width: Int): Int =
+    value.init.slice(from, from + width).padTo(width, '0').toInt
+
+  private def isAsciiDigit(ch: Char): Boolean = ch >= '0' && ch <= '9'
+
   private def isbn13toIsbn10(isbn13: String): String = {
     val isbn10Prefix = isbn13.substring(3, 12)
 
@@ -82,10 +99,10 @@ object Isbn {
   }
 
   private def isValidIsbn13(isbn13: String): Boolean =
-    isbn13.length == 13 && isbn13.forall(_.isDigit) && calculateCheckDigitForIsbn13(isbn13) == isbn13.last
+    isbn13.length == 13 && isbn13.forall(isAsciiDigit) && calculateCheckDigitForIsbn13(isbn13) == isbn13.last
 
   private def isValidIsbn10(isbn10: String): Boolean =
-    isbn10.length == 10 && isbn10.init.forall(_.isDigit) && calculateCheckDigitForIsbn10(isbn10) == isbn10.last
+    isbn10.length == 10 && isbn10.init.forall(isAsciiDigit) && calculateCheckDigitForIsbn10(isbn10) == isbn10.last
 
   private def calculateCheckDigitForIsbn13(isbn13: String): Char = {
     val isbn13Prefix = isbn13.take(12)

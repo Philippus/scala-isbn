@@ -146,12 +146,10 @@ class IsbnPropertiesSuite extends ScalaCheckSuite {
 
   // --- hyphenation ---
 
-  // Hyphenation is data driven (RangeMessage.xml) and not total: for some valid isbns it falls back
-  // to the bare isbn-13 or throws (see the known-bug tests below). These properties therefore only
-  // cover isbns that hyphenate successfully.
+  // Hyphenation is data driven (RangeMessage.xml): isbns in unallocated ranges are returned as is.
+  // These properties only cover isbns that do get hyphenated.
   private def hyphenated(i: Isbn): Option[String] =
-    try Some(i.toHyphenatedIsbn13).filter(_.contains('-'))
-    catch { case _: StringIndexOutOfBoundsException => None } // known bug 3, see below
+    Some(i.toHyphenatedIsbn13).filter(_.contains('-'))
 
   property("hyphenated isbn-13 only adds hyphens to the isbn-13") {
     forAllNoShrink(genIsbn13) { s =>
@@ -179,41 +177,52 @@ class IsbnPropertiesSuite extends ScalaCheckSuite {
     }
   }
 
-  // --- known bugs ---
-  // These pin the CURRENT, incorrect behavior so that a fix is noticed: when a bug is fixed the
-  // test fails, and should be rewritten to assert the correct behavior. Inputs are chosen for
-  // stability against the bot-updated RangeMessage.xml where possible.
+  // --- regressions ---
 
   // 979-0 is reserved for ISMN (EAN.UCC rule length 0), so it never hyphenates.
-  test("known bug: an isbn that does not hyphenate throws MatchError from the element accessors") {
+  test("isbn that cannot be hyphenated is returned as is, and its elements do not throw") {
     val i = Isbn("9790123456785").get
+
     assertEquals(i.toHyphenatedIsbn13, "9790123456785")
-    intercept[MatchError](i.checkDigit)
+    assertEquals(i.prefixElement, "979")
+    assertEquals(i.checkDigit, "5")
+    assertEquals(i.registrationGroupElement, "")
+    assertEquals(i.registrantElement, "")
+    assertEquals(i.publicationElement, "")
   }
 
-  test("known bug: toHyphenatedIsbn10 of an isbn that does not hyphenate drops a digit") {
-    // No 978 range is permanently unallocated, so search for a currently unhyphenated 978 isbn.
-    val bare   = (0 until 1000).iterator
-      .map(n => f"978659$n%03d".take(9) + "000")
+  test("hyphenated isbn-10 of an isbn that cannot be hyphenated is the bare isbn-10") {
+    // Unhyphenated 978 isbns are rare (~7%), so scan a fixed spread across 978 instead of using a precondition.
+    val bare = (1 to 3000).iterator
+      .map(n => "978" + f"${n.toLong * 333667 % 1000000000L}%09d")
       .map(first12 => first12 + isbn13CheckDigit(first12))
       .flatMap(Isbn(_))
-      .find(i => i.toHyphenatedIsbn13 == i.value)
-      .getOrElse(fail("no unhyphenated 978 isbn found; re-point this test at the current data"))
-    val isbn10 = bare.toIsbn10.get
-    val result = bare.toHyphenatedIsbn10.get
-    assertEquals(result.length, 9) // should be a 10 character isbn-10 once hyphens are removed
-    assertNotEquals(result, isbn10)
+      .filter(i => !i.toHyphenatedIsbn13.contains('-'))
+      .toList
+
+    assert(bare.nonEmpty, "no unhyphenated 978 isbn found; re-point this test at the current data")
+    bare.foreach(i => assertEquals(i.toHyphenatedIsbn10, i.toIsbn10))
   }
 
-  test("known bug: hyphenation throws for isbns in 4- and 5-digit registration groups") {
-    // Range bounds in RangeMessage.xml are 7 digits wide, so the substring runs past the end.
-    intercept[StringIndexOutOfBoundsException](Isbn("9789994909889").get.toHyphenatedIsbn13)
-    intercept[StringIndexOutOfBoundsException](Isbn("9789953000008").get.toHyphenatedIsbn13)
+  test("hyphenates isbns in 4 and 5 digit registration groups") {
+    assertEquals(Isbn("9789994909889").get.toHyphenatedIsbn13, "978-99949-0-988-9")
+    assertEquals(Isbn("9789994909889").get.toHyphenatedIsbn10, Some("99949-0-988-6"))
+    assertEquals(Isbn("9789953000008").get.toHyphenatedIsbn13, "978-9953-0-0000-8")
   }
 
-  test("known bug: non-ASCII unicode digits are accepted") {
-    // Char.isDigit / asDigit accept any Unicode Nd character; these are Arabic-Indic digits.
-    val arabicIndic = "\u0669\u0667\u0668\u0660\u0669\u0669\u0669\u0660\u0666\u0663\u0665\u0660" + "7"
-    assert(Isbn(arabicIndic).isDefined) // should be None
+  property("hyphenation never throws") {
+    forAllNoShrink(genIsbn13) { s =>
+      val i = Isbn(s).get
+      i.toHyphenatedIsbn13
+      i.toHyphenatedIsbn10
+      List(i.prefixElement, i.registrationGroupElement, i.registrantElement, i.publicationElement, i.checkDigit)
+      true
+    }
+  }
+
+  property("rejects non-ASCII unicode digits") {
+    // Arabic-Indic digits, with the check digit shifted into the same script
+    val toArabicIndic = (c: Char) => if (c.isDigit) ('\u0660' + (c - '0')).toChar else c
+    forAllNoShrink(genIsbn13)(s => Isbn(s.map(toArabicIndic)).isEmpty)
   }
 }
