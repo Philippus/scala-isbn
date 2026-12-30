@@ -1,15 +1,15 @@
 name         := "scala-isbn"
 organization := "nl.gn0s1s"
 startYear    := Some(2021)
-homepage     := Some(url("https://github.com/philippus/scala-isbn"))
-licenses += ("MPL-2.0", url("https://www.mozilla.org/MPL/2.0/"))
+homepage     := Some(uri("https://github.com/philippus/scala-isbn"))
+licenses += ("MPL-2.0", uri("https://www.mozilla.org/MPL/2.0/"))
 
 developers := List(
   Developer(
     id = "philippus",
     name = "Philippus Baalman",
     email = "",
-    url = url("https://github.com/philippus")
+    url = uri("https://github.com/philippus")
   )
 )
 
