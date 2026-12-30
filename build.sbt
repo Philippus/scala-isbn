@@ -13,10 +13,7 @@ developers := List(
   )
 )
 
-scalaVersion := "2.13.18"
-crossScalaVersions += "3.3.9"
-
-scalacOptions += "-Xsource:3"
+scalaVersion := "3.3.9"
 
 ThisBuild / versionScheme          := Some("semver-spec")
 ThisBuild / versionPolicyIntention := Compatibility.BinaryCompatible
